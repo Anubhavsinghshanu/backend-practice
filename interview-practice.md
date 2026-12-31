@@ -34,6 +34,36 @@ the repository root and explain the *invariant* before reading the assertions.
 - [Unresolved SLA report](postgres/51-unresolved-sla-report.sql): include
   unassigned tickets and distinguish unknown targets from breaches.
 
+## Synthetic escrow and payment-event walkthrough
+
+Ask: a capture notification arrives twice, an earlier authorization arrives
+last, and the buyer was offline. How do the database and the screen converge?
+
+- [Verify exact bytes](node/43-raw-message-signature.test.mjs), then validate a
+  [synthetic event envelope](node/67-payment-event-envelope.test.mjs). A valid
+  signature alone is not deduplication, ordering, or authorization.
+- [Apply delivery and lifecycle rules atomically](postgres/53-payment-event-transition.sql).
+  A duplicate ID differs from a distinct late event; save accepted state,
+  audit and notification together. A rollback must leave the event retryable.
+- [Acknowledge after persistence](node/70-webhook-commit-ack.test.mjs) and
+  [replay outbox work](postgres/04-outbox-replay.sql). A lost acknowledgment
+  does not prove that the consumer failed.
+- [Partition heads](postgres/57-outbox-partition-head.sql): avoid sending a
+  later same-transaction message before an unacknowledged one.
+- [Authorized refresh](postgres/56-transaction-participant-snapshot.sql)
+  and [snapshot races](node/68-authorized-snapshot-refresh.test.mjs): socket
+  notifications are hints; on reconnect fetch current state, reauthorize the
+  request, and do not apply stale in-flight responses.
+- [Refund budget](postgres/54-partial-refund-budget.sql),
+  [settlement exceptions](postgres/55-settlement-reconciliation.sql) and
+  [exact allocation](node/69-largest-remainder-allocation.test.mjs):
+  enforce amount bounds, currency identity and conservation.
+
+These are invented fixtures inspired by an escrow walkthrough, not a payment
+provider contract or live payment integration. The transition policy is a
+simplified model; real disputes, reversals, refunds and reconciliation need
+their own provider-specific states and tests. No external transaction occurs.
+
 ## Run and discuss
 
 ```sh
