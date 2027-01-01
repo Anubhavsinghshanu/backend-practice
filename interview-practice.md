@@ -64,6 +64,32 @@ provider contract or live payment integration. The transition policy is a
 simplified model; real disputes, reversals, refunds and reconciliation need
 their own provider-specific states and tests. No external transaction occurs.
 
+## Synthetic CRM campaign worker
+
+Ask: a marketing job was queued while the recipient opted in. The recipient
+withdraws consent before the worker starts, but the queued payload still says
+eligible. What happens now, including on redelivery?
+
+- [Behavior segment](postgres/59-behavior-segment.sql) and
+  [frozen candidate set](postgres/61-frozen-campaign-audience.sql): keep
+  membership reproducible without treating it as continuing authorization.
+- [Current consent gate](postgres/58-campaign-consent-gate.sql) and
+  [worker suppression](node/71-campaign-consent-worker.test.mjs): fail closed
+  without current permission, and never resurrect a suppressed old job.
+- [Frequency reservations](postgres/60-frequency-reservation.sql) and
+  [local quiet hours](node/74-local-quiet-hours.test.mjs): count pending
+  reservations and evaluate the intended recipient's local time.
+- [Text-node escaping](node/72-template-text-escaping.test.mjs): allow
+  untrusted text only in a known rendering context.
+- [Stable experiment buckets](node/73-stable-experiment-buckets.test.mjs)
+  and [conversion attribution](postgres/62-conversion-attribution.sql):
+  keep assignment consistent; a last-touch report is not causal proof.
+
+The worker tests use a fake sender. A local transaction and rechecking consent
+before dispatch do not guarantee revocation after dispatch can stop an
+external send; the provider's idempotency and cancellation guarantees matter.
+No real contact, campaign, or delivery service is used.
+
 ## Run and discuss
 
 ```sh
