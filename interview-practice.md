@@ -90,6 +90,33 @@ before dispatch do not guarantee revocation after dispatch can stop an
 external send; the provider's idempotency and cancellation guarantees matter.
 No real contact, campaign, or delivery service is used.
 
+## Rolling schema change and worker deployment
+
+Ask: can we rename a field and upgrade a queue payload without a downtime
+window or making old readers and workers fail?
+
+- [Migration history](node/75-migration-checksum-plan.test.mjs): verify applied
+  file checksums and refuse gaps before planning the remaining work.
+- [Column backfill](postgres/63-resumable-column-backfill.sql) and
+  [mixed-version write bridge](postgres/64-dual-column-write-bridge.sql):
+  keep old and new readers compatible and preserve recent updates.
+- [Constraint staging](postgres/65-staged-constraint-validation.sql) and
+  [reference remap](postgres/66-reference-remap-preflight.sql): validate
+  legacy data before enforcing the final contract; surface ambiguity.
+- [Row parity](postgres/67-shadow-row-parity.sql) and
+  [read precedence](node/76-migration-read-compatibility.test.mjs): compare
+  actual rows, not totals, and distinguish null from missing backfill.
+- [Worker decoding](node/32-job-version.test.mjs) and
+  [producer rollout gate](node/77-queue-producer-rollout-gate.test.mjs):
+  retain the old format until every expected consumer can handle the new one.
+- [Transaction retry boundary](node/78-transaction-retry-boundary.test.mjs):
+  replay the entire transaction only for known retriable errors.
+
+The examples are synthetic. Real migrations need lock timeouts, deployment
+coordination, a rollback strategy, monitored batch durations and a final
+compatibility check before removing an old field. Worker heartbeats alone
+do not fence new or restarting old-version workers.
+
 ## Run and discuss
 
 ```sh
